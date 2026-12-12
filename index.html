@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Jogo</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <title>Aventuras da Dory e o Bidu</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="claude:search" content="Jogo de plataforma 2D no navegador. A jogadora é Doriane, uma garota de cabelo preto comprido e chapéu de palha, acompanhada por Bidu, um Lulu da Pomerânia caramelo que aparece quando ela bate num tijolo e pega uma moeda com a cara dele. Fase longa numa fazenda com ratos, corvos, espinheiros, rios com balsas móveis, cronômetro de 5 minutos e dois poderes: Super Latido e Botas de Mola com pulo duplo.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;800&family=Nunito:wght@500;700&display=swap">
+
+/* Layout: one centered column — header, the game stage, touch pad (phones only), key legend. Single warm-dark look by choice. */
+
+
+<main>
+  <header>
+    <div>
+      <h1>Aventuras da <span>Doriane</span> e o <span>Bidu</span></h1>
+      <p class="sub">Atravesse a fazenda com a Doriane e o Bidu antes que os 5 minutos acabem. Pule nos ratos e corvos, junte as moedas do Bidu e use os poderes dos caixotes dourados.</p>
+    </div>
+    <div class="hbtns">
+      <button class="btn" id="fs" type="button">Tela cheia</button>
+      <button class="btn" id="mute" type="button">Som: ligado</button>
+    </div>
+  </header>
+
+  <div class="play" id="play">
+    <div class="stage" id="stage"><canvas id="game" width="1152" height="640" aria-label="Tela do jogo Aventuras da Doriane e o Bidu"></canvas></div>
+    <p class="rotate">Gire o aparelho na horizontal para jogar em tela cheia</p>
+    <div class="tbtns">
+      <button id="tPause" type="button" aria-label="Pausar"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="5" y="4" width="5" height="16" rx="1.5"/><rect x="14" y="4" width="5" height="16" rx="1.5"/></svg></button>
+      <button id="tSound" type="button" aria-label="Som"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+      <button id="tFs" type="button" aria-label="Tela cheia"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button>
+    </div>
+    <div class="pad" aria-label="Controles de toque">
+      <div class="dpad" id="dpad" role="group" aria-label="Andar: deslize o dedo para os lados">
+        <span id="dL" aria-hidden="true">◀</span>
+        <span id="dR" aria-hidden="true">▶</span>
+      </div>
+      <div class="actions">
+        <button id="bBark" class="dim" type="button">LATIR</button>
+        <button id="bRun" type="button" aria-pressed="false">CORRER</button>
+        <button id="bJump" type="button">PULAR</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="legend">
+    <div><kbd>←</kbd><kbd>→</kbd> andar</div>
+    <div><kbd>Espaço</kbd> ou <kbd>Z</kbd> pular (segure para ir mais alto)</div>
+    <div><kbd>Shift</kbd> ou <kbd>X</kbd> correr</div>
+    <div><kbd>C</kbd> Bidu late (com poder)</div>
+    <div><kbd>P</kbd> pausar</div>
+  </div>
+  <div class="tips">
+    <p><b>Super Latido</b> (biscoito do caixote com pata): o Bidu ganha uma bandana e late ondas de som que derrubam ratos e corvos de longe.</p>
+    <p><b>Botas de Mola</b> (caixote azul com mola): a Doriane ganha botas vermelhas e pode dar um segundo pulo no ar.</p>
+    <p>Se um inimigo encostar, você perde um poder antes de perder um coração. A cada 30 moedas do Bidu, ganha um coração.</p>
+  </div>
+</main>
+
+
+<script src="script.js"></script>
+</body>
+</html>

@@ -1,0 +1,73 @@
+/* Layout: one centered column — header, the game stage, touch pad (phones only), key legend. Single warm-dark look by choice. */
+:root{
+  --bg:#22160e;
+  --panel:#2e1f15;
+  --fg:#f8e9d6;
+  --muted:#c7a987;
+  --accent:#e8923a;
+  --key:#3d2a1c;
+  --edge:#5a3b25;
+  --gold:#f2b632;
+  --display:"Baloo 2", "Trebuchet MS", system-ui, sans-serif;
+  --body:"Nunito", system-ui, -apple-system, "Segoe UI", sans-serif;
+  color-scheme:dark;
+}
+html,body{background:var(--bg);color:var(--fg)}
+body{font-family:var(--body);font-size:15px;line-height:1.5;padding-left:max(16px, env(safe-area-inset-left, 0px));padding-right:max(16px, env(safe-area-inset-right, 0px));padding-block:20px 32px}
+main{max-width:1600px;margin:0 auto;display:flex;flex-direction:column;gap:14px}
+header{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap}
+h1{font-family:var(--display);font-weight:800;font-size:clamp(1.5rem,4vw,2.3rem);line-height:1.05;margin:0;letter-spacing:.2px;text-wrap:balance}
+h1 span{color:var(--accent)}
+.sub{margin:4px 0 0;color:var(--muted);font-size:.95rem;max-width:62ch}
+.btn{font:700 .85rem var(--body);color:var(--fg);background:var(--key);border:1px solid var(--edge);border-radius:999px;padding:7px 14px;cursor:pointer}
+.btn:hover{border-color:var(--accent)}
+.btn:focus-visible,.pad button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.hbtns{display:flex;gap:8px;flex-wrap:wrap}
+/* Game area. PC: a large stage that fills the window; the view widens with the window.
+   Phone/tablet: the game takes the whole screen and the controls float over it. */
+.play{position:relative;width:100%}
+.stage{position:relative;width:100%;height:clamp(300px, calc(100vh - 205px), 960px);height:clamp(300px, calc(100dvh - 205px), 960px);border-radius:14px;overflow:hidden;box-shadow:0 0 0 3px var(--edge),0 18px 40px rgba(0,0,0,.45);background:#1a110a}
+canvas{position:absolute;left:0;top:0;display:block;width:100%;height:100%;touch-action:none;-webkit-user-select:none;user-select:none}
+
+/* Touch controls, in the game's own palette: Bidu's caramel, coin gold, bandana red, dark-brown outlines */
+:root{
+  --b:clamp(58px,18vmin,98px); --s:clamp(50px,15vmin,82px); --j:clamp(68px,23vmin,124px); --t:clamp(36px,9.5vmin,48px);
+  --c-caramel:rgba(217,134,50,.50); --c-caramel-on:rgba(217,134,50,.85);
+  --c-gold:rgba(242,182,50,.58); --c-gold-on:rgba(255,207,90,.92);
+  --c-red:rgba(214,47,58,.52); --c-red-on:rgba(214,47,58,.9);
+  --c-ink:rgba(74,29,20,.85); --c-cream:#fff6e2; --c-shade:rgba(46,28,16,.32);
+}
+.pad,.tbtns,.rotate{display:none}
+.pad{position:absolute;inset:0;pointer-events:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:none;z-index:2}
+.dpad{position:absolute;left:calc(max(12px, env(safe-area-inset-left, 0px)) + 10px);bottom:calc(max(12px, env(safe-area-inset-bottom, 0px)) + 8px);display:flex;gap:10px;padding:8px;border-radius:999px;background:var(--c-shade);border:2px solid var(--c-ink);pointer-events:auto;touch-action:none}
+.dpad span{display:grid;place-items:center;width:var(--b);height:var(--b);border-radius:50%;background:var(--c-caramel);border:2.5px solid var(--c-ink);color:var(--c-cream);font:800 calc(var(--b)*.36) var(--display);text-shadow:0 2px 0 rgba(74,29,20,.8);pointer-events:none;transition:transform .06s,background .06s}
+.dpad span.on{background:var(--c-caramel-on);transform:scale(.93)}
+.actions{position:absolute;right:calc(max(12px, env(safe-area-inset-right, 0px)) + 10px);bottom:calc(max(12px, env(safe-area-inset-bottom, 0px)) + 8px);display:grid;grid-template-columns:auto auto;grid-template-areas:". bark" "run jump";gap:10px 12px;align-items:end;justify-items:center;pointer-events:auto}
+.actions button{width:var(--s);height:var(--s);border-radius:50%;padding:0;font:800 calc(var(--s)*.2) var(--display);letter-spacing:.3px;color:var(--c-cream);text-shadow:0 2px 0 rgba(74,29,20,.85);background:var(--c-caramel);border:2.5px solid var(--c-ink);touch-action:none;-webkit-tap-highlight-color:transparent;transition:transform .06s,background .06s,opacity .2s}
+.actions button.on{background:var(--c-caramel-on);transform:scale(.93)}
+#bJump{grid-area:jump;width:var(--j);height:var(--j);font-size:calc(var(--j)*.2);background:var(--c-gold);border-color:rgba(138,90,18,.9)}
+#bJump.on{background:var(--c-gold-on)}
+#bRun{grid-area:run}
+#bRun[aria-pressed="true"]{background:var(--c-gold-on);border-color:rgba(138,90,18,.9)}
+#bBark{grid-area:bark;background:var(--c-red)}
+#bBark.on{background:var(--c-red-on)}
+#bBark.dim{opacity:.38}
+.tbtns{position:absolute;top:calc(env(safe-area-inset-top, 0px) + max(46px, 14vmin));right:calc(max(10px, env(safe-area-inset-right, 0px)) + 4px);gap:8px;z-index:3}
+.tbtns button{display:grid;place-items:center;width:var(--t);height:var(--t);border-radius:50%;padding:0;background:var(--c-shade);border:2px solid var(--c-ink);color:var(--c-cream);-webkit-tap-highlight-color:transparent}
+.tbtns button svg{width:52%;height:52%}
+.tbtns button.off{opacity:.5}
+.rotate{position:absolute;left:0;right:0;top:calc(env(safe-area-inset-top, 0px) + 14px);margin:0;text-align:center;color:var(--muted);font:700 .9rem var(--body);padding-inline:16px}
+
+body.touch{overflow:hidden;overscroll-behavior:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+body.touch header, body.touch .legend, body.touch .tips{display:none}
+body.touch .play{position:fixed;inset:0;z-index:50;background:#1a110a;touch-action:none}
+body.touch .stage{position:absolute;inset:0;width:100%;height:100%;border-radius:0;box-shadow:none}
+body.touch .pad{display:block}
+body.touch .tbtns{display:flex}
+@media (orientation:portrait){ body.touch .rotate{display:block} }
+.legend{display:flex;flex-wrap:wrap;gap:8px 20px;color:var(--muted);font-size:.9rem}
+.legend div{display:flex;align-items:center;gap:6px}
+kbd{font:700 .78rem var(--body);color:var(--fg);background:var(--key);border:1px solid var(--edge);border-bottom-width:3px;border-radius:6px;padding:1px 7px}
+.tips{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px}
+.tips p{margin:0;color:var(--muted);font-size:.9rem;background:var(--panel);border:1px solid var(--edge);border-radius:12px;padding:10px 12px}
+.tips b{color:var(--gold)}
