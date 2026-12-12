@@ -5,11 +5,12 @@ let LW=600;
 const cv=document.getElementById('game'), ctx=cv.getContext('2d');
 const barkBtn=document.getElementById('bBark');
 const stage=document.getElementById('stage');
-/* Fit the canvas to the stage: height is always 320 game units, width follows the screen shape (480–800 units) */
+/* Fit the canvas to the stage: height is always 320 game units, width follows the screen shape (480–960 units),
+   so a wider window or phone shows more of the farm */
 function resize(){
   const r=stage.getBoundingClientRect(); if(!r.width||!r.height) return;
   const asp=r.width/r.height;
-  VW=Math.round(Math.max(480,Math.min(800,VH*asp)));
+  VW=Math.round(Math.max(480,Math.min(960,VH*asp)));
   let w=r.width, h=w*VH/VW; if(h>r.height){ h=r.height; w=h*VW/VH; }
   cv.style.width=w+'px'; cv.style.height=h+'px';
   cv.style.left=((r.width-w)/2)+'px';
@@ -17,12 +18,17 @@ function resize(){
   const dpr=window.devicePixelRatio||1, s=Math.max(1,Math.min(3,w*dpr/VW));
   const cw=Math.round(VW*s), ch=Math.round(VH*s);
   if(cv.width!==cw||cv.height!==ch){ cv.width=cw; cv.height=ch; }
+  // top buttons sit just under the score, aligned with the right edge of the picture
+  const tb=document.getElementById('tbtns');
+  if(tb){ const sc=h/VH; tb.style.top=(parseFloat(cv.style.top)+36*sc)+'px'; tb.style.right='calc(max('+(((r.width-w)/2)+10)+'px, env(safe-area-inset-right, 0px)) + 4px)'; }
 }
 addEventListener('resize',resize);
 addEventListener('orientationchange',()=>setTimeout(resize,150));
 if(window.ResizeObserver) new ResizeObserver(resize).observe(stage);
 /* touch layout: on for coarse pointers, and as soon as anyone touches the screen */
 function setTouch(on){ document.body.classList.toggle('touch',on); requestAnimationFrame(resize); }
+const isTouchUI=()=>document.body.classList.contains('touch');
+const isPortraitTouch=()=>isTouchUI()&&innerHeight>innerWidth;
 setTouch(matchMedia('(pointer:coarse)').matches||(navigator.maxTouchPoints>0&&matchMedia('(hover:none)').matches));
 addEventListener('touchstart',()=>setTouch(true),{passive:true,once:true});
 
@@ -273,6 +279,7 @@ function updateWorld(){
 function update(){
   tick++;
   if(bannerT>0) bannerT--;
+  if(isPortraitTouch()) return; // phone held upright: wait for it to be turned
   if(paused||state==='title'||state==='over'||state==='win'){ updateFx(); return; }
 
   if(state==='intro'){
@@ -968,9 +975,37 @@ const syncFs=()=>{ fsBtn.textContent=(document.fullscreenElement||document.webki
 // On-screen buttons over the game (phone/tablet)
 const tPause=document.getElementById('tPause'), tSound=document.getElementById('tSound'), tFs=document.getElementById('tFs');
 if(fsBtn.hidden) tFs.hidden=true;
-tFs.addEventListener('click',()=>fsBtn.click());
-tSound.addEventListener('click',()=>{ muteBtn.click(); tSound.classList.toggle('off',muted); });
-tPause.addEventListener('click',()=>{ if(state==='play'){ paused=!paused; tPause.classList.toggle('off',paused); } });
+tFs.addEventListener('click',()=>{ if(!locked) fsBtn.click(); });
+tSound.addEventListener('click',()=>{ if(locked) return; muteBtn.click(); tSound.classList.toggle('off',muted); });
+tPause.addEventListener('click',()=>{ if(locked) return; if(state==='play'){ paused=!paused; tPause.classList.toggle('off',paused); } });
+
+/* Lock screen: fullscreen + landscape lock + screen kept on, and the top buttons stop reacting so they are not hit by accident */
+const tLock=document.getElementById('tLock'), tbtns=document.getElementById('tbtns'), toastEl=document.getElementById('toast');
+let locked=false, wake=null, toastTimer=0;
+function showToast(t){ toastEl.textContent=t; toastEl.classList.add('show'); clearTimeout(toastTimer); toastTimer=setTimeout(()=>toastEl.classList.remove('show'),2600); }
+async function wakeOn(){ try{ if(navigator.wakeLock) wake=await navigator.wakeLock.request('screen'); }catch(_){ wake=null; } }
+async function setLock(on){
+  locked=on; tLock.classList.toggle('active',on); tLock.setAttribute('aria-pressed',String(on)); tbtns.classList.toggle('locked',on);
+  if(on){
+    let rotated=false;
+    try{ if(!(document.fullscreenElement||document.webkitFullscreenElement)){ const req=root.requestFullscreen||root.webkitRequestFullscreen; if(req) await req.call(root); } }catch(_){}
+    try{ if(screen.orientation&&screen.orientation.lock){ await screen.orientation.lock('landscape'); rotated=true; } }catch(_){}
+    await wakeOn();
+    showToast(rotated?'Tela travada na horizontal e sempre acesa':'Tela travada e sempre acesa. Se ela girar, ligue o bloqueio de rotação do aparelho');
+  } else {
+    try{ if(screen.orientation&&screen.orientation.unlock) screen.orientation.unlock(); }catch(_){}
+    try{ if(wake) wake.release(); }catch(_){}
+    wake=null; showToast('Tela destravada');
+  }
+}
+tLock.addEventListener('click',()=>setLock(!locked));
+document.addEventListener('visibilitychange',()=>{ if(locked&&document.visibilityState==='visible') wakeOn(); });
+// pause the game when the page is hidden
+document.addEventListener('visibilitychange',()=>{ if(document.hidden&&state==='play'&&!paused){ paused=true; tPause.classList.add('off'); } });
+// no browser menus, zoom or pull-to-refresh while playing on touch
+document.addEventListener('gesturestart',e=>e.preventDefault());
+document.addEventListener('touchmove',e=>{ if(isTouchUI()) e.preventDefault(); },{passive:false});
+document.addEventListener('contextmenu',e=>{ if(isTouchUI()) e.preventDefault(); });
 document.addEventListener('fullscreenchange',syncFs); document.addEventListener('webkitfullscreenchange',syncFs);
 cv.addEventListener('pointerdown',()=>{ if(state==='title'||state==='over'||state==='win'){ ensureAudio(); startGame(); } });
 
