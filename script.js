@@ -1,5 +1,5 @@
 (()=>{
-const T=32, VH=320, LH=10, TIME_LIMIT=300*60;
+const T=32, VH=320, LH=10, TIME_LIMIT=330*60, BOSS_TIME=240*60; // 5:30 to reach the house, then 4:00 to beat the boss
 let VW=576; // logical view width: grows with wider screens, so a bigger window shows more of the farm
 let LW=600;
 const cv=document.getElementById('game'), ctx=cv.getContext('2d');
@@ -64,13 +64,13 @@ const muteBtn=document.getElementById('mute');
 muteBtn.addEventListener('click',()=>{muted=!muted; muteBtn.textContent='Som: '+(muted?'desligado':'ligado'); ensureAudio();});
 
 /* ---------- Level ---------- */
-let grid, items, rats, crows, mplats, checkpoints, totalCoins, houseX;
+let grid, items, rats, crows, mplats, checkpoints, totalCoins, houseX, arenaLockX, arenaWallTx, arenaEndTx;
 const SOLID='#BGHUI';
 function cell(tx,ty){ if(ty<0||ty>=LH||tx<0||tx>=LW) return '.'; return grid[ty][tx]; }
 function solidAt(tx,ty){ if(tx<0||tx>=LW) return true; if(ty<0||ty>=LH) return false; return SOLID.includes(grid[ty][tx]); }
 function standable(c){ return SOLID.includes(c)||c==='-'; }
 function buildLevel(){
-  const MAXW=720;
+  const MAXW=900;
   grid=Array.from({length:LH},()=>Array(MAXW).fill('.'));
   items=[]; rats=[]; crows=[]; mplats=[]; checkpoints=[];
   const set=(x,y,c)=>{grid[y][x]=c};
@@ -111,7 +111,8 @@ function buildLevel(){
     wall(){ const a=X; ground(a,a+11); crate(a+3,7); col(a+4,6); col(a+5,5); col(a+6,5); coin(a+5,3); coin(a+6,3); rat(a+9); X+=12; },
     highway(len){ const a=X; ground(a,a+len-1); plank(a+2,5,len-4); coins(a+3,4,len-6);
       for(let i=0;i<3;i++) rat(a+4+Math.floor((len-8)*i/2)); thorn(a+Math.floor(len/2)); crow(a+len,3); X+=len; },
-    end(){ ground(X,X+26); coins(X+3,6,3); rat(X+8); rat(X+11); houseX=(X+17)*T; X+=27; }
+    // casinha do Bidu + arena do chefão (parede esquerda é fechada quando a luta começa)
+    end(){ const a=X; ground(a,a+57); coins(a+3,6,3); rat(a+8); rat(a+11); houseX=(a+17)*T; arenaWallTx=a+21; arenaLockX=(a+23)*T; arenaEndTx=a+57; col(a+57,1); X+=58; }
   };
   seg.gap(3); seg.stairs(); seg.meadow(20,2,1); seg.crates('H'); seg.gap(4,2); seg.planks();
   seg.river(8,[[2,6,'x',3,0.02]]);
@@ -158,6 +159,7 @@ const overlap=(a,b)=>a.x<b.x+b.w&&a.x+a.w>b.x&&a.y<b.y+b.h&&a.y+a.h>b.y;
 let state='title', paused=false, p, bidu=null, trail=[], camX=0, hearts, coinsGot, score, frames, combo;
 let parts=[], pops=[], savedX=0, fin=0, tick=0, treats=[], waves=[], bumps=[];
 let introT=0, introJump=false, introCoin=null, bannerT=0, bannerTxt='', overReason='';
+let phase='run', boss=null, bossFrames=0, runLeft=0, finBoss=0, warned=false, drops=[], bossDeadT=0, shake=0;
 const keys={left:false,right:false,run:false,jump:false,bark:false};
 
 function newGirl(){ return {x:4*T+7,y:8*T-44,w:18,h:44,vx:0,vy:0,f:1,coyote:0,buf:0,anim:0,inv:0,onGround:true,skid:false,land:0,bark:false,boots:false,usedDouble:false,plat:null,barkCd:0}; }
@@ -167,6 +169,7 @@ function startGame(){
   p=newGirl(); bidu=null; trail=[];
   camX=0; hearts=3; coinsGot=0; score=0; frames=0; combo=0; parts=[]; pops=[]; savedX=0; fin=0; paused=false;
   treats=[]; waves=[]; bumps=[]; introT=0; introJump=false; introCoin=null; bannerT=0; overReason='';
+  phase='run'; boss=null; bossFrames=0; runLeft=0; finBoss=0; warned=false; drops=[]; bossDeadT=0; shake=0;
   state='intro'; syncBarkBtn();
 }
 function syncBarkBtn(){ barkBtn.classList.toggle('dim',!(p&&p.bark)); }
@@ -276,6 +279,60 @@ function updateWorld(){
   bumps=bumps.filter(b=>b.t>0);
 }
 
+/* ---------- Chefão: o Ratão ---------- */
+function startBoss(){
+  phase='boss'; runLeft=Math.max(0,TIME_LIMIT-frames); fin=frames; bossFrames=0;
+  for(let y=1;y<8;y++) grid[y][arenaWallTx]='B'; // fecha a arena atrás da Doriane
+  boss={x:Math.min((arenaEndTx-3)*T,camX+VW-100),y:8*T-38,w:64,h:38,vx:0,vy:0,dir:-1,hp:5,max:5,st:'roar',t:0,inv:0,anim:0,spawnT:0,hintT:0,onGround:false,hitWall:0};
+  shake=8; sfx.hurt(); burst(boss.x+32,boss.y+20,'#cfcfdc',14,3);
+  banner('O RATÃO CHEFE! Pule na CABEÇA dele! Você tem 4 minutos',210);
+}
+function winGame(){
+  state='win'; finBoss=bossFrames;
+  score+=hearts*500+Math.floor(runLeft/60)*10+Math.floor(Math.max(0,BOSS_TIME-bossFrames)/60)*10;
+  sfx.win();
+}
+function updateBoss(){
+  const b=boss; b.t++; b.anim+=0.15; if(b.inv>0) b.inv--; if(b.hintT>0) b.hintT--;
+  if(b.st==='dead'){
+    bossDeadT++; b.vx=0; b.vy=Math.min(b.vy+0.6,8); moveEntity(b);
+    if(bossDeadT%5===0) burst(b.x+Math.random()*b.w,b.y+Math.random()*b.h,'#ffd34d',6,2.4);
+    if(bossDeadT>110) winGame();
+    return;
+  }
+  b.vy=Math.min(b.vy+0.6,9);
+  const toP=Math.sign((p.x+p.w/2)-(b.x+b.w/2))||1, rage=b.max-b.hp;
+  if(b.st==='roar'){ b.vx=0; if(b.t%14===0) shake=3; if(b.t>85){ b.st='walk'; b.t=0; } }
+  else if(b.st==='walk'){ b.dir=toP; b.vx=b.dir*(0.9+rage*0.22); if(b.t>(b.hp<=2?105:160)){ b.st='windup'; b.t=0; } }
+  else if(b.st==='windup'){ b.vx=0; b.dir=toP; if(b.t>42){ b.st='charge'; b.t=0; } }
+  else if(b.st==='charge'){ b.vx=b.dir*(4+rage*0.3); }
+  else if(b.st==='dizzy'){ b.vx=0; if(b.t>130){ b.st='walk'; b.t=0; } }
+  else if(b.st==='hurt'){ b.vx=0; if(b.t>40){ b.st='walk'; b.t=0; } }
+  moveEntity(b);
+  if(b.st==='charge'){
+    if(b.hitWall){ b.st='dizzy'; b.t=0; b.vx=0; shake=11; sfx.bonk(); burst(b.x+(b.dir>0?b.w:0),b.y+20,'rgba(255,245,225,0.9)',10,2.2); pop(b.x+b.w/2,b.y-14,'Tontinho!'); }
+    else if(b.t>130){ b.st='walk'; b.t=0; }
+  }
+  // reforço: ratinhos entram quando o chefão está quase caindo
+  if(b.hp<=2){ b.spawnT++; if(b.spawnT>380&&rats.filter(r=>!r.dead).length<2){ b.spawnT=0; const sx=Math.min((arenaEndTx-1)*T,camX+VW-24); rats.push({x:sx,y:8*T-14,w:24,h:14,vx:0,vy:0,dir:-1,speed:1.1,active:true,dead:false,dt:0,t:0}); } }
+  // contato com a Doriane
+  if(overlap(p,b)){
+    const feet=p.y+p.h, pc=p.x+p.w/2;
+    const headL=b.dir>0?b.x+b.w-32:b.x, onHead=b.st==='dizzy'?(pc>b.x&&pc<b.x+b.w):(pc>headL&&pc<headL+32);
+    if(p.vy>0&&feet-b.y<18+p.vy){
+      if(onHead&&b.inv===0){
+        b.hp--; b.inv=70; b.st='hurt'; b.t=0; score+=500; shake=9; sfx.stomp(); burst(p.x+9,b.y+4,'#ffd34d',12,2.6);
+        p.y=b.y-p.h; p.vy=keys.jump?-10:-7.5; combo=0;
+        if(b.hp<=0){ b.st='dead'; bossDeadT=0; score+=2000; sfx.power(); pop(b.x+b.w/2,b.y-18,'Derrotado! +2000'); }
+        else{ pop(b.x+b.w/2,b.y-16,b.hp===1?'Falta 1!':'Faltam '+b.hp); if(b.hp===3) drops.push({x:camX+VW/2,y:60,vy:0,t:0}); }
+      } else {
+        p.y=b.y-p.h; p.vy=-7; sfx.bonk();
+        if(b.hintT===0){ b.hintT=100; pop(b.x+b.w/2,b.y-16,'Pule na CABEÇA!'); }
+      }
+    } else if(p.inv===0&&b.st!=='dizzy'&&b.st!=='hurt'){ hurt(b.x+b.w/2<p.x+p.w/2?-1:1); }
+  }
+}
+
 function update(){
   tick++;
   if(bannerT>0) bannerT--;
@@ -302,7 +359,7 @@ function update(){
           smoke(bidu.x,bidu.y-12,18); sfx.yip(); pop(bidu.x,bidu.y-40,'Au au!');
           banner('O Bidu entrou na aventura!',150);
         }
-      } else if(c.stage==='done'){ if(c.t>50){ introCoin=null; state='play'; banner('Vá até a casinha do Bidu em 5 minutos!',150); } }
+      } else if(c.stage==='done'){ if(c.t>50){ introCoin=null; state='play'; banner('Vá até a casinha do Bidu em 5 minutos e meio!',150); } }
     }
     updateBidu();
     updateFx();
@@ -310,10 +367,11 @@ function update(){
   }
 
   // play
-  frames++;
-  const timeLeft=TIME_LIMIT-frames;
+  let timeLeft;
+  if(phase==='run'){ frames++; timeLeft=TIME_LIMIT-frames; }
+  else { if(boss.st!=='dead') bossFrames++; timeLeft=BOSS_TIME-bossFrames; }
   if(timeLeft<=30*60&&timeLeft>0&&timeLeft%60===0) sfx.tickT();
-  if(timeLeft<=0){ gameOver('time'); return; }
+  if(timeLeft<=0&&!(boss&&boss.st==='dead')){ gameOver(phase==='boss'?'boss':'time'); return; }
   updateWorld();
   const dir=(keys.right?1:0)-(keys.left?1:0);
   updatePlayer(dir,keys.run,keys.jump);
@@ -384,10 +442,17 @@ function update(){
   }
   crows=crows.filter(c=>!(c.dead&&c.dt<=0));
 
+  // chefão
+  if(phase==='boss'&&boss){
+    updateBoss(); if(state!=='play') return;
+    for(const d of drops){ d.t++; d.vy=Math.min(d.vy+0.35,6); d.y+=d.vy; if(d.y>8*T-12){ d.y=8*T-12; d.vy=-3.2; } if(overlap(p,{x:d.x-10,y:d.y-10,w:20,h:20})){ d.got=true; if(hearts<5){ hearts++; pop(p.x+9,p.y-10,'+1 coração'); } else { score+=300; pop(p.x+9,p.y-10,'+300'); } sfx.life(); } }
+    drops=drops.filter(d=>!d.got);
+  }
   // bark waves
   for(const w of waves){
     w.x+=w.dir*5.5; w.t++; w.life--;
     if(solidAt(Math.floor(w.x/T),Math.floor((w.y+6)/T))){ w.life=0; burst(w.x,w.y+6,'rgba(255,240,190,0.9)',5,1.2); continue; }
+    if(boss&&boss.st!=='dead'&&Math.abs(w.x-(boss.x+boss.w/2))<boss.w/2&&w.y+6>boss.y&&w.y+6<boss.y+boss.h){ w.life=0; burst(w.x,w.y+6,'rgba(255,240,190,0.9)',6,1.4); sfx.bonk(); continue; }
     for(const e of rats.concat(crows)){
       if(e.dead||!e.active) continue;
       if(Math.abs(w.x-(e.x+12))<18&&Math.abs((w.y+6)-(e.y+7))<22){ killEnemy(e,200); sfx.stomp(); w.life=0; break; }
@@ -406,14 +471,18 @@ function update(){
   // checkpoints
   for(const cx of checkpoints){ if(cx>savedX&&p.x>cx){ savedX=cx; sfx.save(); pop(cx+16,8*T-40,'Progresso salvo'); burst(cx+16,8*T-10,'#7fd3ff',12,2); } }
   // home
-  if(p.x+p.w>houseX+18&&p.y>5*T){ state='win'; fin=frames; score+=hearts*500+Math.floor((TIME_LIMIT-frames)/60)*10; sfx.win(); }
+  if(phase==='run'){
+    if(!warned&&p.x+p.w>houseX+18&&p.y>5*T){ warned=true; sfx.save(); banner('Você chegou! Mas um ratão chefe guarda a casinha do Bidu!',200); }
+    if(p.x>arenaLockX&&p.onGround) startBoss();
+  }
 
   const target=p.x+9-VW*0.42+p.f*24;
   camX+=(target-camX)*0.1;
-  camX=Math.max(0,Math.min(camX,LW*T-VW));
+  camX=Math.max(phase==='boss'?arenaWallTx*T:0,Math.min(camX,LW*T-VW));
   updateFx();
 }
 function updateFx(){
+  if(shake>0.3) shake*=0.86; else shake=0;
   for(const q of parts){ q.x+=q.vx; q.y+=q.vy; q.vy+=(q.g!==undefined?q.g:0.12); q.life--; }
   parts=parts.filter(q=>q.life>0);
   for(const q of pops){ q.y-=0.6; q.life--; }
@@ -582,6 +651,26 @@ function drawBiscuit(x,y,t,s=1){
   ell(-2,-2.5,6,5,'rgba(255,240,170,0.4)');
   pawPrint(0,0.5,1,'#9a5a16');
   ctx.restore();
+}
+function drawBoss(b){
+  if(!b) return;
+  const x0=b.x-camX; if(x0<-140||x0>VW+140) return;
+  ctx.save();
+  let ox=0, oy=0;
+  if(b.st==='windup') ox=Math.sin(b.t*1.9)*2.5;
+  if(b.st==='roar') oy=-Math.abs(Math.sin(b.t*0.3))*4;
+  if(b.st==='dead') ctx.globalAlpha=Math.max(0.15,1-bossDeadT/130);
+  else if(b.inv>0&&Math.floor(b.inv/4)%2===0) ctx.globalAlpha=0.5;
+  const sc=2.2, cx=b.x+b.w/2-camX+ox-b.dir*8.8, by=b.y+b.h+oy;
+  ctx.translate(cx,by); ctx.scale(sc,sc);
+  const stepT=b.st==='charge'?b.anim*7:(b.st==='walk'?b.anim*2.4:0);
+  drawRat(-12,-14,b.dir,stepT,false);
+  ctx.scale(b.dir,1); ctx.strokeStyle='#17141f'; ctx.lineWidth=1.6; ctx.lineCap='round';
+  ctx.beginPath(); if(b.st==='dizzy'||b.st==='dead'){ ctx.moveTo(9,-12); ctx.lineTo(14,-12.5); } else { ctx.moveTo(8.5,-13); ctx.lineTo(14.5,-10.6); } ctx.stroke();
+  ctx.strokeStyle='#d6d4e2'; ctx.lineWidth=0.9; ctx.beginPath(); ctx.moveTo(-5,-12); ctx.lineTo(-1,-5); ctx.moveTo(-3.5,-12.5); ctx.lineTo(0.5,-6); ctx.stroke(); // cicatriz
+  ctx.restore();
+  if(b.st==='dizzy'){ for(let i=0;i<3;i++){ const a=b.t*0.12+i*2.09; ell(b.x+b.w/2-camX+Math.cos(a)*22,b.y-8+Math.sin(a)*5,3,3,'#ffe27a','#a8791a'); } }
+  if(b.st==='windup'){ ctx.globalAlpha=0.6+0.4*Math.sin(b.t*0.9); hudText('!',b.x+b.w/2-camX,b.y-14,22,'center','#ff6b6b'); ctx.globalAlpha=1; }
 }
 function drawBootsItem(x,y,t,s=1){
   ctx.save(); ctx.translate(x,y); ctx.scale(s,s);
@@ -836,18 +925,22 @@ function drawHUD(){
   for(let i=0;i<5;i++){ if(i<hearts) heart(18+i*20,10,15,'#ff5a6a'); else if(i<3) heart(18+i*20,10,15,'rgba(255,255,255,0.35)'); }
   drawCoin(128,18,0,1); hudText('× '+coinsGot,140,24,16);
   // clock
-  const left=TIME_LIMIT-(state==='intro'?0:frames), low=left<=30*60;
+  const total=phase==='boss'?BOSS_TIME:TIME_LIMIT, left=phase==='boss'?BOSS_TIME-bossFrames:TIME_LIMIT-(state==='intro'?0:frames), low=left<=30*60;
   const cxp=VW/2-30;
   ell(cxp,16,8,8,'#fff8e8','#4a1d14'); ctx.strokeStyle='#4a1d14'; ctx.lineWidth=1.4;
-  const ang=-Math.PI/2+(1-left/TIME_LIMIT)*Math.PI*2; ctx.beginPath(); ctx.moveTo(cxp,16); ctx.lineTo(cxp+Math.cos(ang)*6,16+Math.sin(ang)*6); ctx.moveTo(cxp,16); ctx.lineTo(cxp,11); ctx.stroke();
+  const ang=-Math.PI/2+(1-left/total)*Math.PI*2; ctx.beginPath(); ctx.moveTo(cxp,16); ctx.lineTo(cxp+Math.cos(ang)*6,16+Math.sin(ang)*6); ctx.moveTo(cxp,16); ctx.lineTo(cxp,11); ctx.stroke();
   hudText(fmtTime(left),cxp+13,23,18,'left',low&&Math.floor(tick/15)%2===0?'#ff6b6b':'#fff');
   const prog=Math.min(1,(p.x)/(houseX||1));
-  rrect(VW/2-60,32,120,6,3,'rgba(40,20,8,0.45)'); rrect(VW/2-60,32,Math.max(6,120*prog),6,3,'#ffcf5a');
+  if(phase==='boss'&&boss){
+    const bw=150; rrect(VW/2-bw/2,32,bw,9,4,'rgba(40,20,8,0.65)'); if(boss.hp>0) rrect(VW/2-bw/2,32,bw*boss.hp/boss.max,9,4,'#d6303a');
+    ctx.strokeStyle='rgba(40,20,8,0.8)'; ctx.lineWidth=1; ctx.beginPath(); for(let i=1;i<boss.max;i++){ const lx=VW/2-bw/2+bw*i/boss.max; ctx.moveTo(lx,32); ctx.lineTo(lx,41); } ctx.stroke();
+    hudText('CHEFÃO · '+Math.max(0,boss.hp)+'/'+boss.max,VW/2,56,11,'center','#ffd0d0');
+  } else { rrect(VW/2-60,32,120,6,3,'rgba(40,20,8,0.45)'); rrect(VW/2-60,32,Math.max(6,120*prog),6,3,'#ffcf5a'); }
   hudText('PONTOS '+String(score).padStart(6,'0'),VW-12,24,16,'right');
   let py=46;
   if(p.bark){ drawBiscuit(20,py,tick,0.65); hudText('SUPER LATIDO · '+(isTouch()?'LATIR':'C'),34,py+5,12,'left','#ffd36a'); py+=20; }
   if(p.boots){ drawBootsItem(20,py,tick,0.7); hudText('BOTAS DE MOLA · pulo duplo',34,py+5,12,'left','#9fd6ff'); }
-  if(bannerT>0){ ctx.globalAlpha=Math.min(1,bannerT/20); hudText(bannerTxt,VW/2,74,17,'center','#ffe27a'); ctx.globalAlpha=1; }
+  if(bannerT>0){ ctx.globalAlpha=Math.min(1,bannerT/20); hudText(bannerTxt,VW/2,phase==='boss'?84:74,Math.min(17,Math.floor(VW/(bannerTxt.length*0.5))),'center','#ffe27a'); ctx.globalAlpha=1; }
 }
 function panel(h,w=420){ ctx.fillStyle='rgba(28,14,6,0.55)'; ctx.fillRect(0,0,VW,VH); rrect(VW/2-w/2,VH/2-h/2,w,h,18,'rgba(46,28,16,0.94)','#e8923a'); }
 function drawOverlay(){
@@ -859,23 +952,24 @@ function drawOverlay(){
     drawDog(VW/2-24,VH/2-40,1,tick*0.25,true,false,1.7,true);
     drawCoin(VW/2+70,VH/2-40,tick,1.8);
     drawRat(VW/2+110,VH/2-20,-1,tick,false);
-    hudText('Atravesse a fazenda até a casinha do Bidu em 5 minutos.',VW/2,VH/2+22,13,'center');
-    hudText('Pule nos ratos e corvos, junte moedas e pegue os poderes',VW/2,VH/2+40,13,'center');
-    hudText('dos caixotes dourados e azuis.',VW/2,VH/2+58,13,'center');
+    hudText('Atravesse a fazenda até a casinha do Bidu em 5 minutos e meio.',VW/2,VH/2+22,13,'center');
+    hudText('Junte moedas, pegue poderes e enfrente o ratão chefe!',VW/2,VH/2+40,13,'center');
+    hudText('Pule na cabeça dele para vencer: você terá 4 minutos.',VW/2,VH/2+58,13,'center');
     if(Math.floor(tick/30)%2===0) hudText('Toque em PULAR ou aperte ESPAÇO',VW/2,VH/2+100,15,'center','#ffcf7a');
   } else if(state==='over'){
     panel(180);
-    hudText(overReason==='time'?'O tempo acabou!':'Fim de jogo',VW/2,VH/2-42,30,'center','#ff8a7a');
+    hudText(overReason==='time'?'O tempo acabou!':(overReason==='boss'?'O tempo do chefão acabou!':'Fim de jogo'),VW/2,VH/2-42,30,'center','#ff8a7a');
     hudText(`${score} pontos · ${coinsGot} moedas`,VW/2,VH/2-4,17,'center');
-    hudText(`Chegou a ${Math.round(Math.min(1,p.x/houseX)*100)}% do caminho`,VW/2,VH/2+20,14,'center','#e8cfae');
+    hudText(boss?`O ratão ainda tinha ${Math.max(0,boss.hp)} de ${boss.max} de vida`:`Chegou a ${Math.round(Math.min(1,p.x/houseX)*100)}% do caminho`,VW/2,VH/2+20,14,'center','#e8cfae');
     if(Math.floor(tick/30)%2===0) hudText('ESPAÇO ou PULAR para tentar de novo',VW/2,VH/2+60,15,'center','#ffcf7a');
   } else if(state==='win'){
-    panel(212);
-    hudText('Doriane e Bidu chegaram em casa!',VW/2,VH/2-62,24,'center','#ffcf7a');
-    hudText(`${score} pontos`,VW/2,VH/2-24,20,'center');
-    hudText(`${coinsGot} de ${totalCoins} moedas · tempo ${fmtTime(fin)}`,VW/2,VH/2+4,15,'center');
-    hudText('(bônus: 500 por coração e 10 por segundo que sobrou)',VW/2,VH/2+26,12,'center','#e8cfae');
-    if(Math.floor(tick/30)%2===0) hudText('ESPAÇO ou PULAR para jogar de novo',VW/2,VH/2+70,15,'center','#ffcf7a');
+    panel(226);
+    hudText('Ratão derrotado! Doriane e Bidu chegaram em casa!',VW/2,VH/2-70,20,'center','#ffcf7a');
+    hudText(`${score} pontos`,VW/2,VH/2-30,22,'center');
+    hudText(`${coinsGot} de ${totalCoins} moedas`,VW/2,VH/2-4,15,'center');
+    hudText(`fase ${fmtTime(fin)} · chefão ${fmtTime(finBoss)}`,VW/2,VH/2+16,15,'center');
+    hudText('(bônus: 500 por coração e 10 por segundo que sobrou)',VW/2,VH/2+38,12,'center','#e8cfae');
+    if(Math.floor(tick/30)%2===0) hudText('ESPAÇO ou PULAR para jogar de novo',VW/2,VH/2+82,15,'center','#ffcf7a');
   } else if(paused){
     panel(110,300); hudText('Pausado',VW/2,VH/2,30,'center','#ffcf7a'); hudText('Aperte P para continuar',VW/2,VH/2+28,14,'center');
   }
@@ -884,6 +978,7 @@ function drawOverlay(){
 /* ---------- Render ---------- */
 function render(){
   ctx.setTransform(cv.width/VW,0,0,cv.height/VH,0,0);
+  ctx.save(); if(shake>0.3) ctx.translate((Math.random()-0.5)*shake,(Math.random()-0.5)*shake);
   if(!grid) buildLevel();
   drawBackground();
   for(const tr of treats){ const yy=tr.y+(tr.y<=tr.top?Math.sin(tr.t*0.08)*2:0); tr.kind==='bark'?drawBiscuit(tr.x-camX,yy,tr.t):drawBootsItem(tr.x-camX,yy,tr.t); }
@@ -893,6 +988,8 @@ function render(){
   drawProps();
   for(const b of items){ if(b.got) continue; const x=b.x-camX; if(x<-20||x>VW+20) continue; drawCoin(x,b.y+Math.sin(tick*0.07+b.ph)*2,tick+b.ph*20); }
   for(const r of rats){ const x=r.x-camX; if(x<-40||x>VW+40) continue; drawRat(Math.round(x),r.y,r.dir,r.t,r.dead); }
+  drawBoss(boss);
+  for(const d of drops) heart(d.x-camX,d.y-6+Math.sin(d.t*0.2)*1.5,13,'#ff5a6a');
   for(const c of crows){ if(!c.active) continue; const x=c.x-camX; if(x<-40||x>VW+40) continue; drawCrow(x,c.y,c.t,c.dead); }
   if(introCoin&&introCoin.stage!=='up'&&introCoin.stage!=='done'){ const c=introCoin; ell(c.x-camX,c.y,14,14,'rgba(255,230,120,0.3)'); drawCoin(c.x-camX,c.y,tick*3,1.3); }
   if(state!=='title'&&p){
@@ -910,6 +1007,7 @@ function render(){
   ctx.globalAlpha=1;
   for(const q of pops){ ctx.globalAlpha=Math.min(1,q.life/20); hudText(q.txt,q.x-camX,q.y,13,'center','#ffe27a'); }
   ctx.globalAlpha=1;
+  ctx.restore();
   if(state!=='title'&&p) drawHUD();
   if(state==='intro'&&!bidu&&introT>4){ hudText('Doriane, pule e bata no tijolo!',VW/2,74,17,'center','#ffe27a'); }
   drawOverlay();
